@@ -17,125 +17,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Generate Config and Manifest
+      - name: Prepare Project and Sources
         run: |
-          mkdir -p app/src/main/aidl/com/stella/overlay
-          mkdir -p app/src/main/res/drawable
-          find app/src/main/java/com/stella/overlay/app -name "*.kt" -exec mv -f {} app/src/main/java/com/stella/overlay/ \; 2>/dev/null || true
-          rm -rf app/src/main/java/com/stella/overlay/app
-          cat << 'EOF' > gradle.properties
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          kotlin.code.style=official
-          EOF
+          for f in part1.sh part2.sh part3.sh part4.sh; do
+            if [ ! -f "$f" ]; then
+              echo "Missing $f - add part1.sh through part4.sh first."
+              exit 1
+            fi
+          done
+          bash part1.sh
+          bash part2.sh
+          bash part3.sh
+          bash part4.sh
 
-          cat << 'EOF' > settings.gradle.kts
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "StellaOverlay"
-          include(":app")
-          EOF
-
-          cat << 'EOF' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.5.2" apply false
-              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
-          }
-          EOF
-
-          cat << 'EOF' > app/build.gradle.kts
-          plugins {
-              id("com.android.application")
-              id("org.jetbrains.kotlin.android")
-          }
-          android {
-              namespace = "com.stella.overlay"
-              compileSdk = 34
-              defaultConfig {
-                  applicationId = "com.stella.overlay"
-                  minSdk = 26
-                  targetSdk = 34
-                  versionCode = 5
-                  versionName = "5.0"
-                  buildConfigField("String", "STELLA_OVERLAY_URL", "\"https://ais-dev-t7c2pmdvflr3kygnz37g7p-240114561112.asia-east1.run.app/?overlay=1\"")
-              }
-              buildFeatures { buildConfig = true; aidl = true }
-              compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-              kotlinOptions { jvmTarget = "17" }
-          }
-          dependencies {
-              implementation("androidx.core:core-ktx:1.13.1")
-              implementation("androidx.appcompat:appcompat:1.7.0")
-              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-              implementation("dev.rikka.shizuku:api:13.1.5")
-              implementation("dev.rikka.shizuku:provider:13.1.5")
-          }
-          EOF
-
-          cat << 'EOF' > app/src/main/res/drawable/ic_notification.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFF" android:pathData="M12,2L14.4,8.6L21,11L14.4,13.4L12,20L9.6,13.4L3,11L9.6,8.6L12,2Z" />
-          </vector>
-          EOF
-
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-              <queries>
-                  <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
-                  <intent><action android:name="android.speech.RecognitionService" /></intent>
-                  <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
-              </queries>
-              <application android:allowBackup="true" android:label="Stella Overlay" android:theme="@style/Theme.AppCompat.Light.NoActionBar" android:usesCleartextTraffic="true">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
-                  </activity>
-                  <activity android:name=".QuickControlActivity" android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop" android:theme="@style/Theme.AppCompat.Dialog" />
-                  <service android:name=".StellaOverlayService" android:exported="false" android:foregroundServiceType="specialUse">
-                      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating 3D assistant overlay" />
-                  </service>
-                  <service android:name=".StellaTileService" android:exported="true" android:icon="@drawable/ic_notification" android:label="Stella" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-                      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
-                  </service>
-                  <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:enabled="true" android:exported="true" android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-              </application>
-          </manifest>
-          EOF
-
-          cat << 'EOF' > app/src/main/aidl/com/stella/overlay/IShellService.aidl
-          package com.stella.overlay;
-          interface IShellService {
-              void destroy() = 16777114;
-              String exec(String cmd) = 1;
-              String captureScreenJpegBase64(int maxWidth, int quality) = 2;
-              String dumpUiSummary() = 3;
-          }
-          EOF
-      - name: Build Offline 3D Stella & Icon
+      - name: Build Offline 3D Engine
         run: |
-          mkdir -p app/src/main/assets app/src/main/res/mipmap-anydpi-v26 app/src/main/res/drawable
+          mkdir -p app/src/main/assets
           npm install --no-save three@0.164.1 @pixiv/three-vrm@2.1.2 esbuild
           cat << 'EOF' > stella_entry.js
           import * as THREE from 'three';
@@ -148,105 +45,7 @@ jobs:
           window.THREE_VRM = THREE_VRM;
           EOF
           npx esbuild stella_entry.js --bundle --minify --format=iife --outfile=app/src/main/assets/stella-vrm.js
-          cat << 'EOF' > app/src/main/assets/stella.html
-          <!doctype html>
-          <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-          <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{display:block;width:100%;height:100%}</style>
-          </head><body><script src="stella-vrm.js"></script><script>
-          const T=window.THREE,renderer=new T.WebGLRenderer({alpha:true,antialias:true});
-          renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.setClearColor(0x000000,0);
-          document.body.appendChild(renderer.domElement);
-          const scene=new T.Scene(),cam=new T.PerspectiveCamera(36,innerWidth/innerHeight,0.1,50);cam.position.set(0,1.15,2.7);
-          const ctrl=new window.OrbitControls(cam,renderer.domElement);ctrl.enableDamping=true;ctrl.enablePan=false;ctrl.target.set(0,1.0,0);
-          scene.add(new T.HemisphereLight(0xffffff,0x667799,1.25));
-          const dl=new T.DirectionalLight(0xfff5ff,1.3);dl.position.set(1.5,2.5,2);scene.add(dl);
-          const root=new T.Group();scene.add(root);
-          const skin=new T.MeshStandardMaterial({color:0xffe4d6,roughness:0.55}),hair=new T.MeshStandardMaterial({color:0x3b2d6b,roughness:0.45}),
-          dress=new T.MeshStandardMaterial({color:0x6c4ef6,roughness:0.5}),acc=new T.MeshStandardMaterial({color:0x52e5ff,emissive:0x1b66ff,emissiveIntensity:0.55}),
-          eyeM=new T.MeshStandardMaterial({color:0x1a1530,roughness:0.2}),whiteM=new T.MeshBasicMaterial({color:0xffffff});
-          const body=new T.Mesh(new T.CylinderGeometry(0.16,0.34,0.68,24),dress);body.position.y=0.68;root.add(body);
-          const headG=new T.Group();headG.position.y=1.24;root.add(headG);
-          const head=new T.Mesh(new T.SphereGeometry(0.24,28,24),skin);headG.add(head);
-          const hairTop=new T.Mesh(new T.SphereGeometry(0.255,28,20,0,Math.PI*2,0,Math.PI*0.62),hair);hairTop.rotation.x=-0.15;headG.add(hairTop);
-          const hairBack=new T.Mesh(new T.CylinderGeometry(0.23,0.28,0.45,20),hair);hairBack.position.set(0,-0.12,-0.07);headG.add(hairBack);
-          const halo=new T.Mesh(new T.TorusGeometry(0.28,0.015,10,36),acc);halo.rotation.x=Math.PI/2;halo.position.y=0.22;headG.add(halo);
-          const lEye=new T.Mesh(new T.SphereGeometry(0.036,14,14),eyeM),rEye=lEye.clone();
-          lEye.position.set(-0.085,0.01,0.215);rEye.position.set(0.085,0.01,0.215);lEye.scale.set(0.9,1.25,0.5);rEye.scale.set(0.9,1.25,0.5);
-          headG.add(lEye,rEye);
-          const lHi=new T.Mesh(new T.SphereGeometry(0.012,8,8),whiteM),rHi=lHi.clone();lHi.position.set(-0.075,0.025,0.235);rHi.position.set(0.095,0.025,0.235);headG.add(lHi,rHi);
-          const mouth=new T.Mesh(new T.SphereGeometry(0.026,12,10),new T.MeshBasicMaterial({color:0xe86a88}));mouth.position.set(0,-0.09,0.225);mouth.scale.set(1.2,0.45,0.5);headG.add(mouth);
-          const lArm=new T.Group(),rArm=new T.Group();lArm.position.set(-0.22,0.96,0);rArm.position.set(0.22,0.96,0);root.add(lArm,rArm);
-          const armG=new T.CapsuleGeometry(0.048,0.28,6,12);
-          const lMesh=new T.Mesh(armG,skin),rMesh=new T.Mesh(armG,skin);lMesh.position.y=-0.16;rMesh.position.y=-0.16;lArm.add(lMesh);rArm.add(rMesh);
-          let vrm=null,mixer=null,curEmote='idle',emoteUntil=0,paused=false,clk=new T.Clock();
-          window.__stellaSetAnimPaused=(p)=>{paused=!!p;};
-          window.StellaOverlay={
-            playAnimation(e){curEmote=(e||'idle').toLowerCase();emoteUntil=performance.now()+(curEmote==='idle'?0:2400);},
-            loadModelUrl(url){
-              const l=new window.GLTFLoader();l.register(p=>new window.THREE_VRM.VRMLoaderPlugin(p));
-              l.load(url,(gltf)=>{
-                if(vrm){scene.remove(vrm.scene);}root.visible=false;
-                vrm=gltf.userData.vrm||null;
-                if(vrm){window.THREE_VRM.VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);}
-                else{scene.add(gltf.scene);if(gltf.animations?.length){mixer=new T.AnimationMixer(gltf.scene);mixer.clipAction(gltf.animations[0]).play();}}
-              });
-            }
-          };
-          let downX=0,downY=0;
-          renderer.domElement.addEventListener('pointerdown',e=>{downX=e.clientX;downY=e.clientY;});
-          renderer.domElement.addEventListener('pointerup',e=>{if(Math.hypot(e.clientX-downX,e.clientY-downY)<10)window.StellaOverlay.playAnimation('wave');});
-          addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-          (function anim(){
-            requestAnimationFrame(anim);const dt=Math.min(clk.getDelta(),0.05),t=clk.elapsedTime;
-            if(!paused){
-              if(emoteUntil&&performance.now()>emoteUntil){curEmote='idle';emoteUntil=0;}
-              if(vrm){vrm.update(dt);}else if(mixer){mixer.update(dt);}
-              else{
-                root.position.y=Math.sin(t*2.1)*0.035+(curEmote==='happy'?Math.abs(Math.sin(t*8))*0.09:0);
-                headG.rotation.x=curEmote==='nod'?Math.sin(t*9)*0.22:Math.sin(t*1.4)*0.04;
-                headG.rotation.y=Math.sin(t*0.9)*0.08;
-                lArm.rotation.z=0.22+Math.sin(t*2)*0.04;
-                rArm.rotation.z=curEmote==='wave'?-2.3+Math.sin(t*11)*0.45:curEmote==='happy'?-2.4:-0.22-Math.sin(t*2)*0.04;
-                mouth.scale.y=curEmote==='talk'?0.5+Math.abs(Math.sin(t*14))*1.1:0.4;
-                const blink=(t%3.6)<0.12?0.12:1.25;lEye.scale.y=blink;rEye.scale.y=blink;
-              }
-            }
-            ctrl.update();renderer.render(scene,cam);
-          })();
-          </script></body></html>
-          EOF
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_background.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="108dp"
-              android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#16122E" android:pathData="M0,0h108v108h-108z"/>
-              <path android:fillColor="#2D226B" android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0"/>
-          </vector>
-          EOF
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_foreground.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="108dp"
-              android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#00000000" android:strokeColor="#52E5FF" android:strokeWidth="3.5"
-                  android:pathData="M54,54m-26,0a26,26 0,1 1,52 0a26,26 0,1 1,-52 0"/>
-              <path android:fillColor="#FFFFFF"
-                  android:pathData="M54,24 L60,48 L84,54 L60,60 L54,84 L48,60 L24,54 L48,48 Z"/>
-              <path android:fillColor="#7C5CFF"
-                  android:pathData="M54,36 L57,51 L72,54 L57,57 L54,72 L51,57 L36,54 L51,51 Z"/>
-          </vector>
-          EOF
-          cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@drawable/ic_launcher_background"/>
-              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-              <monochrome android:drawable="@drawable/ic_launcher_foreground"/>
-          </adaptive-icon>
-          EOF
-          cp app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          sed -i 's/android:icon="[^"]*"//g; s/android:roundIcon="[^"]*"//g; s/<application /<application android:icon="@mipmap\/ic_launcher" android:roundIcon="@mipmap\/ic_launcher_round" /' app/src/main/AndroidManifest.xml
+
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
