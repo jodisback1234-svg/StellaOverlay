@@ -133,7 +133,7 @@ jobs:
               String dumpUiSummary() = 3;
           }
           EOF
-- name: Build Offline 3D Stella & Icon
+      - name: Build Offline 3D Stella & Icon
         run: |
           mkdir -p app/src/main/assets app/src/main/res/mipmap-anydpi-v26 app/src/main/res/drawable
           npm install --no-save three@0.164.1 @pixiv/three-vrm@2.1.2 esbuild
