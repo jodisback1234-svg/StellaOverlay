@@ -200,11 +200,11 @@ class DeviceController(private val context: Context) {
         } else "app not found: $query"
     }
 
-    private fun setTorch(on: Boolean): String = try {
+    private fun setTorch(on: Boolean): String { return try {
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val id = cm.cameraIdList.firstOrNull() ?: return "no camera"
         cm.setTorchMode(id, on); "flashlight ${if (on) "on" else "off"}"
-    } catch (e: Exception) { "torch failed: ${e.message}" }
+    } catch (e: Exception) { "torch failed: ${e.message}" } }
 
     fun executeAction(type: String, args: JSONObject): String = when (type.lowercase()) {
         "open_url" -> args.optString("url").let {
