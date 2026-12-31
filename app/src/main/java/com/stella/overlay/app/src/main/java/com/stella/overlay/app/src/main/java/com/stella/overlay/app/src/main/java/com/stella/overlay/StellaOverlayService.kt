@@ -388,8 +388,7 @@ class StellaOverlayService : Service() {
         updateNotification()
     }
 override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val targetUrl = intent?.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
-            ?: StellaStore.getOverlayUrl(this)
+        val targetUrl = "file:///android_asset/stella.html"
         if (loadedUrl != targetUrl) {
             loadedUrl = targetUrl
             webView?.loadUrl(targetUrl)
