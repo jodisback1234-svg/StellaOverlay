@@ -387,10 +387,144 @@ class StellaOverlayService : Service() {
         moveFrame.visibility = if (enabled) View.VISIBLE else View.GONE
         updateNotification()
     }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val targetUrl = intent?.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() }
+            ?: StellaStore.getOverlayUrl(this)
+        if (loadedUrl != targetUrl) {
+            loadedUrl = targetUrl
+            webView?.loadUrl(targetUrl)
+        }
         when (intent?.action) {
             ACTION_TOGGLE_TOUCH -> {
                 touchThrough = !touchThrough
-                if (touchThrough) { isMoveMode = false; moveFrame.visibility = View.GONE; toggleChatDrawer(false) }
-                params
+                if (touchThrough) {
+                    isMoveMode = false
+                    moveFrame.visibility = View.GONE
+                    toggleChatDrawer(false)
+                }
+                params.flags = if (touchThrough) {
+                    params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                } else {
+                    params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                }
+                windowManager.updateViewLayout(container, params)
+                updateNotification()
+            }
+            ACTION_TOGGLE_PAUSE -> {
+                isPaused = !isPaused
+                applyAnimPauseState()
+                updateNotification()
+            }
+            ACTION_TOGGLE_CHAT -> toggleChatDrawer(!isChatOpen)
+            ACTION_TOGGLE_LIVE_EYE -> {
+                StellaStore.setLiveEyeEnabled(this, !StellaStore.isLiveEyeEnabled(this))
+                refreshLiveEyeLoop()
+                updateNotification()
+            }
+            ACTION_HIDE_SCREEN_SHARE -> {
+                isScreenShareHidden = true
+                isVisible = false
+                isMoveMode = false
+                moveFrame.visibility = View.GONE
+                toggleChatDrawer(false)
+                container.visibility = View.GONE
+                orbView.visibility = View.GONE
+                updateNotification()
+            }
+            ACTION_RESTORE_ALL -> {
+                isScreenShareHidden = false
+                isVisible = true
+                touchThrough = false
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                container.visibility = View.VISIBLE
+                windowManager.updateViewLayout(container, params)
+                orbView.visibility = if (StellaStore.isOrbEnabled(this)) View.VISIBLE else View.GONE
+                updateNotification()
+            }
+            ACTION_STOP_SPEECH -> {
+                stopRequested = true
+                agentJob?.cancel()
+                tts?.stop()
+            }
+            ACTION_TOGGLE_VISIBILITY -> {
+                isVisible = !isVisible
+                if (isVisible) isScreenShareHidden = false
+                container.visibility = if (isVisible) View.VISIBLE else View.GONE
+                if (!isVisible) toggleChatDrawer(false)
+                updateNotification()
+            }
+            ACTION_TOGGLE_MOVE_MODE -> setMoveMode(!isMoveMode)
+            ACTION_REFRESH_SETTINGS -> {
+                orbView.visibility = if (StellaStore.isOrbEnabled(this) && !isScreenShareHidden) View.VISIBLE else View.GONE
+                refreshLiveEyeLoop()
+                scheduleWakeWordLoop()
+            }
+            ACTION_RESIZE -> {
+                val scale = intent.getFloatExtra(EXTRA_SCALE, 1f).coerceIn(0.5f, 1.8f)
+                val dm = resources.displayMetrics
+                val dp = dm.density
+                params.width = (280 * dp * scale).toInt().coerceIn((140 * dp).toInt(), dm.widthPixels)
+                params.height = (410 * dp * scale).toInt().coerceIn((180 * dp).toInt(), dm.heightPixels)
+                prefs.edit().putInt("win_w", params.width).putInt("win_h", params.height).apply()
+                windowManager.updateViewLayout(container, params)
+            }
+            ACTION_POSE -> intent.getStringExtra(EXTRA_POSE)?.let { playEmote(it) }
+            ACTION_EXIT -> stopSelf()
+        }
+        return START_STICKY
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(CHANNEL_ID, "Stella Overlay", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openPi = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, QuickControlActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val exitPi = PendingIntent.getService(
+            this, 1,
+            Intent(this, StellaOverlayService::class.java).apply { action = ACTION_EXIT },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val status = when {
+            isScreenShareHidden -> "Hidden for screen share"
+            !isVisible -> "Hidden"
+            touchThrough -> "Touch-through ON"
+            isPaused -> "Paused"
+            StellaStore.isLiveEyeEnabled(this) -> "Live Eye active"
+            else -> "Floating active"
+        }
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Stella Overlay")
+            .setContentText(status)
+            .setOngoing(true)
+            .setContentIntent(openPi)
+            .addAction(0, "Exit", exitPi)
+            .build()
+    }
+
+    private fun updateNotification() {
+        getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, buildNotification())
+    }
+
+    override fun onDestroy() {
+        activeInstance = null
+        isRunning = false
+        agentJob?.cancel()
+        liveEyeJob?.cancel()
+        scope.cancel()
+        try { tts?.stop(); tts?.shutdown() } catch (_: Throwable) {}
+        try { recognizer?.destroy() } catch (_: Throwable) {}
+        try { windowManager.removeView(container) } catch (_: Throwable) {}
+        try { windowManager.removeView(orbView) } catch (_: Throwable) {}
+        try { webView?.destroy() } catch (_: Throwable) {}
+        super.onDestroy()
+    }
+}
