@@ -137,7 +137,7 @@ jobs:
         run: |
           mkdir -p app/src/main/assets app/src/main/res/mipmap-anydpi-v26 app/src/main/res/drawable
           npm install --no-save three@0.164.1 @pixiv/three-vrm@2.1.2 esbuild
-          cat << 'EOF' > /tmp/stella_entry.js
+          cat << 'EOF' > stella_entry.js
           import * as THREE from 'three';
           import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
           import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -147,7 +147,7 @@ jobs:
           window.OrbitControls = OrbitControls;
           window.THREE_VRM = THREE_VRM;
           EOF
-          npx esbuild /tmp/stella_entry.js --bundle --minify --format=iife --outfile=app/src/main/assets/stella-vrm.js
+          npx esbuild stella_entry.js --bundle --minify --format=iife --outfile=app/src/main/assets/stella-vrm.js
           cat << 'EOF' > app/src/main/assets/stella.html
           <!doctype html>
           <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
